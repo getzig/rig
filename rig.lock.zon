@@ -1,0 +1,43 @@
+.{
+    .lock_version = 1,
+    .resolved_for_zig = "0.17.1",
+    .root_deps = .{
+        .kite = "kite-0.3.0-C2pM21_HDQBFPFsb_qRF1iDAQwlmJ911rw-Oqxv59Lyt",
+        .zio = "zio-0.20.1-xHbVVI0wLwDgE2dXWDCWH0UfCQYEhnBYHs1Td12oAGeR",
+    },
+    .packages = .{
+        .@"kite-0.3.0-C2pM21_HDQBFPFsb_qRF1iDAQwlmJ911rw-Oqxv59Lyt" = .{
+            .name = .kite,
+            .version = "0.3.0",
+            .fingerprint = 0xfcee7694db4c6a0b,
+            .lazy = false,
+            .source = .{
+                .url = "https://github.com/dacheng-zig/kite/archive/refs/tags/0.3.0.tar.gz",
+            },
+            .deps = .{
+                .tls = "tls-0.1.2-l63oBuHeAwBqL-xGeASTHRIlZKGNr_PoNZ_LUgsyMtA1",
+                .zio = "zio-0.20.1-xHbVVI0wLwDgE2dXWDCWH0UfCQYEhnBYHs1Td12oAGeR",
+            },
+        },
+        .@"tls-0.1.2-l63oBuHeAwBqL-xGeASTHRIlZKGNr_PoNZ_LUgsyMtA1" = .{
+            .name = .tls,
+            .version = "0.1.2",
+            .fingerprint = 0xacfd1db306e8ad97,
+            .minimum_zig_version = "0.17.0",
+            .lazy = false,
+            .source = .{
+                .url = "https://github.com/dacheng-zig/tls/archive/refs/tags/0.1.2.tar.gz",
+            },
+        },
+        .@"zio-0.20.1-xHbVVI0wLwDgE2dXWDCWH0UfCQYEhnBYHs1Td12oAGeR" = .{
+            .name = .zio,
+            .version = "0.20.1",
+            .fingerprint = 0xcf1598b354d576c4,
+            .minimum_zig_version = "0.17.0",
+            .lazy = false,
+            .source = .{
+                .url = "https://github.com/lalinsky/zio/archive/refs/tags/v0.20.1.tar.gz",
+            },
+        },
+    },
+}

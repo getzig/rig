@@ -1,0 +1,24 @@
+// Managed by rig (edit rig.zon and run 'rig sync')
+.{
+    .name = .rig,
+    .version = "0.1.0",
+    .fingerprint = 0xcfdd413952494701,
+    .minimum_zig_version = "0.17.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "rig.zon",
+        "LICENSE",
+        "src",
+    },
+    .dependencies = .{
+        .kite = .{
+            .url = "https://github.com/dacheng-zig/kite/archive/refs/tags/0.3.0.tar.gz",
+            .hash = "kite-0.3.0-C2pM21_HDQBFPFsb_qRF1iDAQwlmJ911rw-Oqxv59Lyt",
+        },
+        .zio = .{
+            .url = "https://github.com/lalinsky/zio/archive/refs/tags/v0.20.1.tar.gz",
+            .hash = "zio-0.20.1-xHbVVI0wLwDgE2dXWDCWH0UfCQYEhnBYHs1Td12oAGeR",
+        },
+    },
+}

@@ -1,0 +1,23 @@
+.{
+    .schema = 1,
+    .name = .rig,
+    .version = "0.1.0",
+    .fingerprint = 0xcfdd413952494701, // Changing this has security and trust implications.
+    .zig_version = ">=0.17.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "rig.zon",
+        "LICENSE",
+        "src",
+    },
+    .description = "Zig-native package manager companion for Zig 0.17+",
+    .license = "MIT",
+    .keywords = .{ "zig", "package-manager", "cli", "solver" },
+    .repository = "https://github.com/getzig/rig",
+    .homepage = "https://github.com/getzig/rig",
+    .dependencies = .{
+        .kite = .{ .git = "https://github.com/dacheng-zig/kite", .version = "^0.3.0" },
+        .zio = .{ .git = "https://github.com/lalinsky/zio", .version = "^0.20.0" },
+    },
+}
