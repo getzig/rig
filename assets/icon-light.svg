@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Rig logo icon">
+  <defs>
+    <linearGradient id="zGrad_il" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#F7A41D"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <mask id="cubeCut_il">
+      <rect x="0" y="0" width="256" height="256" fill="white"/>
+      <!-- Clean isometric face ridges -->
+      <line x1="128.00" y1="128.00" x2="44.86" y2="80.00" stroke="black" stroke-width="5.0" stroke-linecap="butt"/>
+      <line x1="128.00" y1="128.00" x2="211.14" y2="80.00" stroke="black" stroke-width="5.0" stroke-linecap="butt"/>
+      <line x1="128.00" y1="128.00" x2="128.00" y2="224.00" stroke="black" stroke-width="5.0" stroke-linecap="butt"/>
+      <!-- Uniform negative-space trench around the folded Z -->
+      <polygon points="96.44,109.78 128.00,91.56 145.69,101.77 52.57,161.29 128.00,204.84 183.38,172.87 183.38,138.22 128.00,170.20 110.31,159.99 203.43,100.47 128.00,56.92 66.44,92.46" fill="black"/>
+    </mask>
+  </defs>
+  <g id="rig-package-cube" mask="url(#cubeCut_il)">
+    <polygon points="128.00,32.00 211.14,80.00 128.00,128.00 44.86,80.00" fill="#64748B"/>
+    <polygon points="44.86,80.00 128.00,128.00 128.00,224.00 44.86,176.00" fill="#0F172A"/>
+    <polygon points="128.00,128.00 211.14,80.00 211.14,176.00 128.00,224.00" fill="#334155"/>
+  </g>
+  <g id="rig-folded-z">
+    <polygon points="90.94,106.60 128.00,85.21 156.27,101.53 63.16,161.05 128.00,198.49 177.88,169.69 177.88,147.75 128.00,176.55 99.73,160.23 192.84,100.71 128.00,63.27 71.94,95.64" fill="url(#zGrad_il)"/>
+    <polygon points="128.00,198.49 177.88,169.69 177.88,147.75 128.00,176.55" fill="#D97706"/>
+  </g>
+</svg>

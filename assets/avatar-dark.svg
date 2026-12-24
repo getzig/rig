@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Rig logo">
+  <rect width="512" height="512" rx="48" fill="#0D1017"/>
+  <g transform="translate(102.4, 24) scale(1.20)">
+  <defs>
+    <linearGradient id="zGrad_ad" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFB838"/>
+      <stop offset="100%" stop-color="#F7A41D"/>
+    </linearGradient>
+    <mask id="cubeCut_ad">
+      <rect x="0" y="0" width="256" height="256" fill="white"/>
+      <!-- Clean isometric face ridges -->
+      <line x1="128.00" y1="128.00" x2="48.33" y2="82.00" stroke="black" stroke-width="5.0" stroke-linecap="butt"/>
+      <line x1="128.00" y1="128.00" x2="207.67" y2="82.00" stroke="black" stroke-width="5.0" stroke-linecap="butt"/>
+      <line x1="128.00" y1="128.00" x2="128.00" y2="220.00" stroke="black" stroke-width="5.0" stroke-linecap="butt"/>
+      <!-- Uniform negative-space trench around the folded Z -->
+      <polygon points="98.38,110.90 128.00,93.80 143.75,102.89 54.51,159.93 128.00,202.36 181.30,171.59 181.30,136.94 128.00,167.72 112.25,158.63 201.49,101.59 128.00,59.16 68.38,93.58" fill="black"/>
+    </mask>
+  </defs>
+  <g id="rig-package-cube" mask="url(#cubeCut_ad)">
+    <polygon points="128.00,36.00 207.67,82.00 128.00,128.00 48.33,82.00" fill="#94A3B8"/>
+    <polygon points="48.33,82.00 128.00,128.00 128.00,220.00 48.33,174.00" fill="#F1F5F9"/>
+    <polygon points="128.00,128.00 207.67,82.00 207.67,174.00 128.00,220.00" fill="#64748B"/>
+  </g>
+  <g id="rig-folded-z">
+    <polygon points="92.88,107.72 128.00,87.45 154.33,102.65 65.10,159.69 128.00,196.01 175.80,168.41 175.80,146.47 128.00,174.07 101.67,158.87 190.90,101.83 128.00,65.51 73.88,96.76" fill="url(#zGrad_ad)"/>
+    <polygon points="128.00,196.01 175.80,168.41 175.80,146.47 128.00,174.07" fill="#E08E12"/>
+  </g>
+  </g>
+  <g id="rig-wordmark" transform="translate(167.55, 428.00) scale(1.2200)" fill="#F8FAFC">
+    <!-- r -->
+    <path d="M 0,-66 H 15.2 V -54.5 C 19.2,-63.2 27,-67.8 37.5,-67.8 C 40.2,-67.8 42.4,-67.4 44.2,-66.8 V -51.6 C 41.8,-52.2 39.2,-52.6 36.2,-52.6 C 24.2,-52.6 16.4,-45 16.4,-32 V 0 H 0 Z"/>
+    <!-- i -->
+    <rect x="53.5" y="-66" width="16.4" height="66"/>
+    <circle cx="61.7" cy="-84" r="9.2"/>
+    <!-- g -->
+    <path fill-rule="evenodd" d="
+      M 145,-66 H 129.6 V -56.5
+      C 124.6,-63.5 116.4,-68 106,-68
+      C 88.4,-68 75.8,-53.8 75.8,-34
+      C 75.8,-14.2 88.4,0 106,0
+      C 116.4,0 124.4,-4.4 129.2,-11.2
+      V -2.5 C 129.2,8.5 122.4,14.8 110.4,14.8
+      C 101.8,14.8 95.8,11.6 93,5.8
+      L 78.4,10.5
+      C 83.4,21.8 95,28.5 111,28.5
+      C 132.6,28.5 145,16.8 145,-3.5
+      Z
+      M 110.6,-14
+      C 99.8,-14 92.4,-22.2 92.4,-34
+      C 92.4,-45.8 99.8,-54 110.6,-54
+      C 121.4,-54 129,-45.8 129,-34
+      C 129,-22.2 121.4,-14 110.6,-14
+      Z"/>
+  </g>
+</svg>

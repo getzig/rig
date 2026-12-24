@@ -1,11 +1,21 @@
-# Rig
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
+    <img alt="Rig" src="assets/logo-light.svg" width="280">
+  </picture>
 
-[English](README.md) | [简体中文](README.zh_CN.md)
+  <p>
+    <a href="README.md">English</a> | <a href="README.zh_CN.md">简体中文</a>
+  </p>
 
-[![Zig 0.17.0+](https://img.shields.io/badge/Zig-0.17.0%2B-f7a41d?logo=zig&logoColor=white)](https://ziglang.org/)
-[![zio v0.20.1](https://img.shields.io/badge/zio-v0.20.1-2563eb)](https://github.com/lalinsky/zio)
-[![kite v0.3.0](https://img.shields.io/badge/kite-v0.3.0-0ea5e9)](https://github.com/dacheng-zig/kite)
-[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
+  <p>
+    <a href="https://ziglang.org/"><img src="https://img.shields.io/badge/Zig-0.17.0%2B-f7a41d?logo=zig&logoColor=white" alt="Zig 0.17.0+"></a>
+    <a href="https://github.com/lalinsky/zio"><img src="https://img.shields.io/badge/zio-v0.20.1-2563eb" alt="zio v0.20.1"></a>
+    <a href="https://github.com/dacheng-zig/kite"><img src="https://img.shields.io/badge/kite-v0.3.0-0ea5e9" alt="kite v0.3.0"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981.svg" alt="License: MIT"></a>
+  </p>
+</div>
 
 面向 **Zig 0.17+** 的纯 Zig 包管理伴侣工具，基于 [`lalinsky/zio`](https://github.com/lalinsky/zio) 与 [`dacheng-zig/kite`](https://github.com/dacheng-zig/kite) 构建，零 C 运行时依赖。本仓库同时提供 `rig` 命令行工具与可自托管的零信任镜像代理 `rig-proxy`。
 
