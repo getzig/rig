@@ -10,7 +10,21 @@
 
 ## 1. 快速上手
 
-### 1.1 构建与运行
+### 1.1 安装预编译版本或从源码构建
+
+[GitHub Releases](https://github.com/getzig/rig/releases) 提供 macOS（`aarch64`、`x86_64`）、Linux（`x86_64-linux-musl`、`aarch64-linux-musl`）与 Windows（`x86_64-windows-gnu`、`aarch64-windows-gnu`）预编译包：
+
+```bash
+# macOS / Linux（默认安装到 ~/.local/bin，可用 RIG_VERSION / RIG_INSTALL_DIR 覆盖）
+curl -fsSL https://raw.githubusercontent.com/getzig/rig/main/install.sh | sh
+```
+
+```powershell
+# Windows PowerShell（默认安装到 %LOCALAPPDATA%\rig\bin，可用 RIG_VERSION / RIG_INSTALL_DIR 覆盖）
+irm https://raw.githubusercontent.com/getzig/rig/main/install.ps1 | iex
+```
+
+也可以直接从源码构建并运行：
 
 ```bash
 zig build                        # 安装 ./zig-out/bin/rig 与 ./zig-out/bin/rig-proxy

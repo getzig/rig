@@ -10,6 +10,7 @@
   </p>
 
   <p>
+    <a href="https://github.com/getzig/rig/releases"><img src="https://img.shields.io/github/v/release/getzig/rig?color=0f766e" alt="GitHub Release"></a>
     <a href="https://ziglang.org/"><img src="https://img.shields.io/badge/Zig-0.17.0%2B-f7a41d?logo=zig&logoColor=white" alt="Zig 0.17.0+"></a>
     <a href="https://github.com/lalinsky/zio"><img src="https://img.shields.io/badge/zio-v0.20.1-2563eb" alt="zio v0.20.1"></a>
     <a href="https://github.com/dacheng-zig/kite"><img src="https://img.shields.io/badge/kite-v0.3.0-0ea5e9" alt="kite v0.3.0"></a>
@@ -43,7 +44,40 @@ Rig **不取代** Zig 原生构建系统与包格式（`build.zig`、`build.zig.
 - **Zig `0.17.0+`**（`minimum_zig_version = "0.17.0"`，已在 `0.17.1` 验证）
 - **零系统 C 依赖**（仅在使用 `git+` 依赖或探测原始 Git 标签时调用本机 `git` 命令）
 
-### 1. 从源码构建
+### 1. 安装 Rig
+
+#### 预编译二进制（推荐）
+
+[GitHub Releases](https://github.com/getzig/rig/releases) 提供 macOS（`arm64`、`x86_64`）、Linux（`x86_64`、`arm64`，静态 musl 链接）与 Windows（`x86_64`、`arm64`）平台的 `rig` 与 `rig-proxy` 预编译包及 `SHA256SUMS.txt` 校验文件。
+
+**macOS / Linux 一键安装：**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/getzig/rig/main/install.sh | sh
+```
+
+默认校验 SHA-256 后将 `rig` 与 `rig-proxy` 安装到 `~/.local/bin`。可通过 `RIG_VERSION=v0.1.0` 指定版本，或通过 `RIG_INSTALL_DIR=/usr/local/bin` 自定义安装目录。
+
+**Windows（PowerShell）一键安装：**
+
+```powershell
+irm https://raw.githubusercontent.com/getzig/rig/main/install.ps1 | iex
+```
+
+默认校验 SHA-256 后将 `rig.exe` 与 `rig-proxy.exe` 安装到 `%LOCALAPPDATA%\rig\bin` 并写入当前用户 `PATH`（如需跳过修改 `PATH`，可先设置 `$env:RIG_NO_MODIFY_PATH = "1"`）。
+
+**手动下载与校验：**
+
+从 [GitHub Releases](https://github.com/getzig/rig/releases) 下载对应平台压缩包和 `SHA256SUMS.txt`，核对 SHA-256 后解压并将 `rig` 与 `rig-proxy` 放入 `PATH` 目录：
+
+```bash
+# Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt
+# macOS
+grep rig-0.1.0-aarch64-macos.tar.gz SHA256SUMS.txt | shasum -a 256 -c
+```
+
+#### 从源码构建
 
 ```bash
 zig build

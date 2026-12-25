@@ -10,6 +10,7 @@
   </p>
 
   <p>
+    <a href="https://github.com/getzig/rig/releases"><img src="https://img.shields.io/github/v/release/getzig/rig?color=0f766e" alt="GitHub Release"></a>
     <a href="https://ziglang.org/"><img src="https://img.shields.io/badge/Zig-0.17.0%2B-f7a41d?logo=zig&logoColor=white" alt="Zig 0.17.0+"></a>
     <a href="https://github.com/lalinsky/zio"><img src="https://img.shields.io/badge/zio-v0.20.1-2563eb" alt="zio v0.20.1"></a>
     <a href="https://github.com/dacheng-zig/kite"><img src="https://img.shields.io/badge/kite-v0.3.0-0ea5e9" alt="kite v0.3.0"></a>
@@ -43,7 +44,40 @@ Managing dependencies by hand with `zig fetch` and `build.zig.zon` works well fo
 - **Zig `0.17.0+`** (`minimum_zig_version = "0.17.0"`, verified on `0.17.1`)
 - **Zero C runtime dependencies** (`git` CLI is only needed when fetching `git+` dependencies or probing raw Git tags)
 
-### 1. Build from Source
+### 1. Install Rig
+
+#### Prebuilt Binaries (Recommended)
+
+Prebuilt `rig` and `rig-proxy` binaries are published on [GitHub Releases](https://github.com/getzig/rig/releases) for macOS (`arm64`, `x86_64`), Linux (`x86_64`, `arm64`, static musl), and Windows (`x86_64`, `arm64`), accompanied by `SHA256SUMS.txt`.
+
+**macOS / Linux:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/getzig/rig/main/install.sh | sh
+```
+
+Installs `rig` and `rig-proxy` into `~/.local/bin` with automatic SHA-256 verification. Customize with `RIG_VERSION=v0.1.0` or `RIG_INSTALL_DIR=/usr/local/bin`.
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/getzig/rig/main/install.ps1 | iex
+```
+
+Installs `rig.exe` and `rig-proxy.exe` into `%LOCALAPPDATA%\rig\bin` with automatic SHA-256 verification and adds it to your user `PATH` (set `$env:RIG_NO_MODIFY_PATH = "1"` to skip).
+
+**Manual Download & Checksum Verification:**
+
+Download the archive for your platform and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/getzig/rig/releases), verify the checksum, and extract `rig` and `rig-proxy` into a directory on your `PATH`:
+
+```bash
+# Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt
+# macOS
+grep rig-0.1.0-aarch64-macos.tar.gz SHA256SUMS.txt | shasum -a 256 -c
+```
+
+#### Build from Source
 
 ```bash
 zig build

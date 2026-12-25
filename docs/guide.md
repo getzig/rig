@@ -10,7 +10,21 @@ This guide is for Zig developers, library authors, and CI maintainers using `rig
 
 ## 1. Getting Started
 
-### Building and Running
+### Installing Prebuilt Binaries
+
+Prebuilt `rig` and `rig-proxy` binaries for macOS (`aarch64`, `x86_64`), Linux (`x86_64-linux-musl`, `aarch64-linux-musl`), and Windows (`x86_64-windows-gnu`, `aarch64-windows-gnu`) are available on [GitHub Releases](https://github.com/getzig/rig/releases):
+
+```bash
+# macOS / Linux (installs to ~/.local/bin; override with RIG_VERSION / RIG_INSTALL_DIR)
+curl -fsSL https://raw.githubusercontent.com/getzig/rig/main/install.sh | sh
+```
+
+```powershell
+# Windows PowerShell (installs to %LOCALAPPDATA%\rig\bin; override with RIG_VERSION / RIG_INSTALL_DIR)
+irm https://raw.githubusercontent.com/getzig/rig/main/install.ps1 | iex
+```
+
+### Building and Running from Source
 
 ```bash
 zig build                        # Installs ./zig-out/bin/rig and ./zig-out/bin/rig-proxy

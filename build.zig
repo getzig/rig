@@ -4,6 +4,7 @@ const manifest = @import("build.zig.zon");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const strip = b.option(bool, "strip", "Omit debug information");
 
     const zio_dep = b.dependency("zio", .{
         .target = target,
@@ -21,6 +22,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = strip,
         .imports = &.{
             .{ .name = "zio", .module = zio_dep.module("zio") },
             .{ .name = "kite", .module = kite_dep.module("kite") },
@@ -32,6 +34,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = strip,
         .imports = &.{
             .{ .name = "rig", .module = rig_mod },
             .{ .name = "zio", .module = zio_dep.module("zio") },
@@ -47,6 +50,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/main_proxy.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = strip,
         .imports = &.{
             .{ .name = "rig", .module = rig_mod },
             .{ .name = "zio", .module = zio_dep.module("zio") },
