@@ -28,6 +28,7 @@ pub const index = @import("index.zig");
 pub const store = @import("store.zig");
 pub const proxy = @import("proxy.zig");
 pub const git_resolve = @import("git_resolve.zig");
+pub const toolchain = @import("toolchain.zig");
 
 // High-level project workflows
 pub const sync = @import("sync.zig");

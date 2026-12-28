@@ -25,6 +25,8 @@ const Command = enum {
     patch,
     patch_commit,
     build,
+    zig,
+    toolchain,
     search,
     inspect,
     audit,
@@ -79,6 +81,8 @@ const command_map = std.StaticStringMap(Command).initComptime(.{
     .{ "patch", .patch },
     .{ "patch-commit", .patch_commit },
     .{ "build", .build },
+    .{ "zig", .zig },
+    .{ "toolchain", .toolchain },
     .{ "search", .search },
     .{ "inspect", .inspect },
     .{ "audit", .audit },
@@ -94,6 +98,7 @@ pub fn main(init: std.process.Init) u8 {
             error.InvalidArgument,
             error.InvalidSpec,
             error.InvalidFormat,
+            error.InvalidZigVersionSpec,
             => 2,
             else => 1,
         };
@@ -137,8 +142,8 @@ fn runMain(init: std.process.Init) !u8 {
 
     const cmd = command_map.get(cmd_str) orelse return error.UnknownCommand;
 
-    // Per-subcommand `--help` anywhere in args (except `build`, which forwards flags to `zig build`).
-    if (cmd != .build and hasHelpFlag(sub_args)) {
+    // Per-subcommand `--help` anywhere in args (except `build` and `zig`, which forward flags verbatim).
+    if (cmd != .build and cmd != .zig and hasHelpFlag(sub_args)) {
         try printCommandHelp(io, cmd);
         return 0;
     }
@@ -171,7 +176,10 @@ fn runMain(init: std.process.Init) !u8 {
         null;
     defer if (auth_store_opt) |*s| s.deinit(gpa);
 
-    const target_zig = if (cmd.needsTargetZig()) detectLocalZigVersion(gpa, io) else builtin.zig_version;
+    const target_zig = if (cmd.needsTargetZig())
+        rig.toolchain.detectTargetZigVersion(gpa, init.arena.allocator(), io, proj_dir, init.environ_map, builtin.zig_version)
+    else
+        builtin.zig_version;
     var ctx: rig.ops.ProjectContext = .{
         .gpa = gpa,
         .io = io,
@@ -196,7 +204,9 @@ fn runMain(init: std.process.Init) !u8 {
         .sync => try cmdSync(&ctx, init.environ_map, sub_args),
         .patch => try cmdPatch(&ctx, sub_args),
         .patch_commit => try cmdPatchCommit(&ctx, sub_args),
-        .build => return try cmdBuild(&ctx, sub_args),
+        .build => return try cmdBuild(&ctx, init.environ_map, sub_args),
+        .zig => return try cmdZig(&ctx, init.environ_map, cwd_override, sub_args),
+        .toolchain => try cmdToolchain(&ctx, init.environ_map, sub_args),
         .search => try cmdSearch(&ctx, init.environ_map, sub_args),
         .inspect => try cmdInspect(&ctx, user_path_dir, sub_args),
         .audit => try cmdAudit(&ctx, user_path_dir, sub_args),
@@ -243,6 +253,8 @@ fn printHelp(io: Io) !void {
         \\  patch <pkg>                           Check out <pkg> into .zig-cache/rig/forks/<pkg>
         \\  patch-commit <pkg>                    Generate patches/<pkg>.patch & register in rig.zon
         \\  build [zig-build-args...]             Run `zig build` with inherited TTY & automatic `--fork=`
+        \\  zig [+<spec>] [zig-args...]           Resolve matching Zig version & execute `zig` verbatim
+        \\  toolchain list                        List local Zig toolchains & active selection
         \\
         \\Index, Auditing & Supply Chain:
         \\  search [query]                        Search configured sparse index catalogs
@@ -272,6 +284,8 @@ fn printCommandHelp(io: Io, cmd: Command) !void {
         .patch => "Usage: rig patch <pkg>\n",
         .patch_commit => "Usage: rig patch-commit <pkg>\n",
         .build => "Usage: rig build [zig-build-args...]\n",
+        .zig => "Usage: rig zig [+<spec>] [zig-args...]\n",
+        .toolchain => "Usage: rig toolchain list\n",
         .search => "Usage: rig search [query]\n",
         .inspect => "Usage: rig inspect [path/to/build.zig]\n",
         .audit => "Usage: rig audit [--osv path.json] [--allow-license MIT,Apache-2.0] [--check-build-zig]\n",
@@ -821,46 +835,91 @@ fn cmdPatchCommit(ctx: *const rig.ops.ProjectContext, args: []const []const u8) 
     }
 }
 
-/// Runs `zig build` with inherited TTY/stdin/stdout/stderr and automatic `--fork=` passthrough.
-fn cmdBuild(ctx: *const rig.ops.ProjectContext, pass_args: []const []const u8) !u8 {
+/// Resolves the matching Zig compiler via local cache/PATH, falling back to a verified download.
+fn resolveOrInstallZig(
+    ctx: *const rig.ops.ProjectContext,
+    env: *const std.process.Environ.Map,
+    override_spec: ?[]const u8,
+) !rig.toolchain.ResolvedZig {
+    var req = try rig.toolchain.resolveRequirement(ctx.gpa, ctx.io, ctx.project_dir, env, override_spec);
+    defer req.deinit(ctx.gpa);
+
+    if (try rig.toolchain.resolveLocal(ctx.gpa, ctx.io, env, req)) |local| {
+        return local;
+    }
+    // Only initialize HTTP runtime when a remote download is needed, and tear it down before `exec`.
+    var session = try FetcherSession.init(ctx.gpa, env);
+    defer session.deinit();
+    var stderr_file = Io.File.stderr();
+    return try rig.toolchain.downloadAndInstall(ctx.gpa, ctx.io, &session.fetcher.?, env, req, &stderr_file);
+}
+
+/// Runs the resolved Zig compiler's `build` command at project root with automatic `--fork=` passthrough.
+fn cmdBuild(
+    ctx: *const rig.ops.ProjectContext,
+    env: *const std.process.Environ.Map,
+    pass_args: []const []const u8,
+) !u8 {
+    var resolved = try resolveOrInstallZig(ctx, env, null);
+    defer resolved.deinit(ctx.gpa);
+
     const forks = try rig.patch.collectForkPaths(ctx.gpa, ctx.io, ctx.project_dir);
     defer {
         for (forks) |f| ctx.gpa.free(f);
         ctx.gpa.free(forks);
     }
 
-    var argv: std.ArrayList([]const u8) = .empty;
-    defer argv.deinit(ctx.gpa);
+    var zig_args: std.ArrayList([]const u8) = .empty;
+    defer zig_args.deinit(ctx.gpa);
     var owned_flags: std.ArrayList([]u8) = .empty;
     defer {
         for (owned_flags.items) |f| ctx.gpa.free(f);
         owned_flags.deinit(ctx.gpa);
     }
 
-    try argv.append(ctx.gpa, "zig");
-    try argv.append(ctx.gpa, "build");
+    try zig_args.append(ctx.gpa, "build");
     for (forks) |fork_path| {
         const flag = try ctx.gpa.print("--fork={s}", .{fork_path});
         try owned_flags.append(ctx.gpa, flag);
-        try argv.append(ctx.gpa, flag);
+        try zig_args.append(ctx.gpa, flag);
     }
-    try argv.appendSlice(ctx.gpa, pass_args);
+    try zig_args.appendSlice(ctx.gpa, pass_args);
 
     const proj_abs = try ctx.project_dir.realPathFileAlloc(ctx.io, ".", ctx.gpa);
     defer ctx.gpa.free(proj_abs);
 
-    var child = try std.process.spawn(ctx.io, .{
-        .argv = argv.items,
-        .cwd = .{ .path = proj_abs },
-        .stdin = .inherit,
-        .stdout = .inherit,
-        .stderr = .inherit,
-    });
-    const term = try child.wait(ctx.io);
-    return switch (term) {
-        .exited => |code| code,
-        else => 1,
-    };
+    return try rig.toolchain.execZig(ctx.gpa, ctx.io, resolved.exe_path, zig_args.items, proj_abs);
+}
+
+/// Resolves the matching Zig compiler (local cache/PATH, or verified download) and executes it verbatim.
+fn cmdZig(
+    ctx: *const rig.ops.ProjectContext,
+    env: *const std.process.Environ.Map,
+    cwd_override: ?[]const u8,
+    args: []const []const u8,
+) !u8 {
+    const split = rig.toolchain.splitOverrideArg(args);
+
+    var resolved = try resolveOrInstallZig(ctx, env, split.override_spec);
+    defer resolved.deinit(ctx.gpa);
+
+    return try rig.toolchain.execZig(ctx.gpa, ctx.io, resolved.exe_path, split.zig_args, cwd_override);
+}
+
+fn cmdToolchain(
+    ctx: *const rig.ops.ProjectContext,
+    env: *const std.process.Environ.Map,
+    args: []const []const u8,
+) !void {
+    if (args.len == 0) return error.MissingArgument;
+    if (args.len != 1 or !std.mem.eql(u8, args[0], "list")) return error.InvalidArgument;
+
+    var inv = try rig.toolchain.listLocal(ctx.gpa, ctx.io, ctx.project_dir, env);
+    defer inv.deinit(ctx.gpa);
+
+    const rendered = try inv.format(ctx.gpa);
+    defer ctx.gpa.free(rendered);
+    try writeOut(ctx.io, rendered);
 }
 
 fn cmdSearch(ctx: *const rig.ops.ProjectContext, env: *const std.process.Environ.Map, args: []const []const u8) !void {
@@ -1095,16 +1154,6 @@ fn inferPackageNameNearBuildZig(gpa: Allocator, io: Io, base_dir: Io.Dir, build_
     return gpa.dupe(u8, man.name) catch null;
 }
 
-fn detectLocalZigVersion(gpa: Allocator, io: Io) rig.semver.Version {
-    const res = std.process.run(gpa, io, .{ .argv = &.{ "zig", "version" } }) catch {
-        return builtin.zig_version;
-    };
-    defer gpa.free(res.stdout);
-    defer gpa.free(res.stderr);
-    const trimmed = std.mem.trim(u8, res.stdout, " \t\r\n");
-    return rig.semver.Version.parse(trimmed) catch builtin.zig_version;
-}
-
 fn friendlyErrorMessage(err: anyerror) []const u8 {
     return switch (err) {
         error.UnknownCommand => "unknown command (run 'rig --help' for usage)",
@@ -1147,6 +1196,13 @@ fn friendlyErrorMessage(err: anyerror) []const u8 {
         error.InvalidArgument => "invalid argument (run 'rig --help')",
         error.InvalidSpec => "invalid dependency specification (expected name, name@range, or name=range|url)",
         error.InvalidFormat => "invalid format (expected 'spdx' or 'cyclonedx')",
+        error.InvalidZigVersionSpec => "invalid Zig version specification (expected SemVer, range, or 'master')",
+        error.ZigNotFound => "no Zig installation found and toolchain cache directory could not be determined",
+        error.NoMatchingZigVersion => "no Zig release satisfies the requested version constraint for this platform",
+        error.UnsupportedHostPlatform => "current host platform is not supported by official Zig downloads",
+        error.InvalidToolchainIndex => "Zig download index JSON is malformed",
+        error.ToolchainHashMismatch => "downloaded Zig archive failed SHA-256 integrity verification",
+        error.InvalidToolchainArchive => "downloaded Zig archive did not contain a zig executable",
         else => @errorName(err),
     };
 }
