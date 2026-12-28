@@ -115,6 +115,7 @@ rig sync --frozen --offline     # Strict CI guard: fail on any manifest/lockfile
 | **Solver & Workspaces** | PubGrub CDCL solver (unit propagation, MRV, backjumping, nogood learning), lockfile-pinned newest-compatible resolution (optional `--mvs`), `.zig_version` & `fingerprint` constraints, Git SemVer tag resolution, monorepo workspaces (`/*` globs, `exclude`, `.workspace = true`) |
 | **Fetch & Storage** | `kite` HTTP stack (`Cache -> Retry -> Pool`), origin-scoped credentials (`~/.config/rig/auth.zon`), streaming downloads, safe streaming `.tar.gz`/`.tar.xz`/`.tar.zst`/`.zip`/`.tar` and `git+` extraction with symlink-escape & bomb guards, Zig global cache reuse/writeback, bounded concurrency, `verify` & `prune` |
 | **Patching & Delivery** | Pure-Zig Myers multi-hunk unified diffs (`git diff` compatible), isolated `.zig-cache/rig/forks/`, `rig build` TTY `--fork=` passthrough, `rig vendor` & non-destructive `rig vendor --standalone` |
+| **Zig Toolchains** | Project-aware compiler resolution (`+<spec>` → `RIG_ZIG` → `rig.zon` `.zig_version` → `build.zig.zon` `.minimum_zig_version` → `PATH`), `rig zig` verbatim `execve`/`spawn` passthrough, `rig toolchain list`, and SHA-256 verified on-demand downloads |
 | **Indexes & Mirror Proxy** | Static Sparse Index (`.zon` shards + `catalog.zon`, disk ETag/304 cache, `rig search`, `rig index-gen`), per-registry & host auth, `rig-proxy` (cache-only by default, HTTPS allowlist / public SSRF & redirect-hop guards, singleflight deduplication, socket timeouts) |
 | **Audit & Compliance** | Static `build.zig` AST `inspect` (wiring snippets & host-command risk warnings), `rig audit` (OSV 1.x JSON, yanked packages, SPDX `OR`/`AND`/`WITH` expressions, patch SHA-256, `--check-build-zig`), `rig sbom` (SPDX 2.3 / CycloneDX 1.5) |
 
@@ -167,6 +168,14 @@ rig build                       # Runs `zig build --fork=.zig-cache/rig/forks/ht
 rig vendor --standalone         # Optional: bake forks into a standalone tree for plain `zig build --system`
 ```
 
+### Run the Matching Zig Toolchain Automatically
+
+```bash
+rig toolchain list              # Show local cache & PATH Zig installs and active selection
+rig zig version                 # Run the Zig compiler matching rig.zon / build.zig.zon
+rig zig +0.17.1 test src/app.zig # One-off version override (downloads & SHA-256 verifies on demand)
+```
+
 ### CI Verification & Supply-Chain Audit
 
 ```bash
@@ -191,10 +200,10 @@ rig-proxy --listen 127.0.0.1:8080 \
 ## Scope, Defaults & Limitations
 
 - **Safe defaults**: `8` concurrent package fetches / HTTP connections per origin, `3` HTTP retries (`150ms` initial backoff), `256 MiB` max download size, `1 GiB` / `100,000`-entry unpacked package cap, `50,000` solver step budget (`512` learned nogoods), and cache-only mode (`64` max connections) for `rig-proxy`. See [Defaults and Hard Limits](docs/guide.md#defaults-and-hard-limits).
-- **Platforms & caches**: Targets Zig `0.17.0+`; auto-discovers Zig's global cache via `ZIG_GLOBAL_CACHE_DIR` → `$XDG_CACHE_HOME/zig` → `$HOME/.cache/zig` (POSIX) or `%LOCALAPPDATA%/zig` (Windows).
+- **Platforms & caches**: Targets Zig `0.17.0+`; discovers Zig's global cache via `ZIG_GLOBAL_CACHE_DIR` → `$XDG_CACHE_HOME/zig` → `$HOME/.cache/zig` (POSIX) or `%LOCALAPPDATA%/zig` (Windows), and caches on-demand Zig toolchains under `RIG_TOOLCHAIN_DIR` → `$XDG_CACHE_HOME/rig/toolchains` → `$HOME/.cache/rig/toolchains` (POSIX) or `%LOCALAPPDATA%/rig/toolchains` (Windows).
 - **Non-Goals**:
   - **Not a replacement for `zig build`**: No custom build DSL and zero `postinstall` hooks; fetching, solving, and auditing never execute third-party `build.zig` code.
-  - **Not a Zig version manager**: Install and switch toolchains with `zvm`, `zigup`, or `anyzig`; `rig` reads `zig version` to enforce `.zig_version` constraints.
+  - **Not a global `PATH`-shim version manager**: `rig zig` and `rig build` resolve and cache matching Zig compilers on demand per project (and `rig toolchain list` inspects local installs), without installing global `zig` shims or modifying shell profiles—use `zvm`, `zigup`, or `anyzig` if you want a global `zig` switcher.
   - **No mandatory central registry**: Direct archive URLs, `git+` repositories, and local `.path` dependencies remain first-class.
 - **Current Limitations**:
   - **Workspace globs**: `.workspace.members` and `.workspace.exclude` support exact paths and trailing single-level `/*` globs (no recursive `**`).
@@ -208,7 +217,7 @@ rig-proxy --listen 127.0.0.1:8080 \
 
 | Document | Audience |
 | --- | --- |
-| [User Guide](docs/guide.md) ([简体中文](docs/guide.zh_CN.md)) | Zig developers & CI maintainers: CLI workflows, `rig.zon` / `rig.lock.zon` / Sparse Index schemas, workspaces, patching, `rig-proxy`, auditing, defaults & caveats |
+| [User Guide](docs/guide.md) ([简体中文](docs/guide.zh_CN.md)) | Zig developers & CI maintainers: CLI workflows, `rig.zon` / `rig.lock.zon` / Sparse Index schemas, workspaces, patching, Zig toolchains, `rig-proxy`, auditing, defaults & caveats |
 | [Architecture & Internals](docs/architecture.md) ([简体中文](docs/architecture.zh_CN.md)) | Maintainers & contributors: module layering, engineering invariants, Zig 0.17 hashing, CDCL solver, AST minimal-diff editor, security boundaries & test discipline |
 
 ---

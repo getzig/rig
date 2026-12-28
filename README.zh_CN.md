@@ -115,6 +115,7 @@ rig sync --frozen --offline     # CI 严格离线防漂移校验：清单、锁�
 | **求解与工作区** | PubGrub CDCL 求解（单元传播、MRV、回跳、nogood 学习）、锁文件优先 + 最新兼容策略（可选 `--mvs`）、`.zig_version` 与 `fingerprint` 约束、Git SemVer 标签求解、Monorepo 工作区（`/*` 通配、`exclude`、`.workspace = true`） |
 | **下载与存储** | `kite` 传输栈（`Cache -> Retry -> Pool`）、源隔离私有凭据（`~/.config/rig/auth.zon`）、流式落盘、安全流式解压 `.tar.gz`/`.tar.xz`/`.tar.zst`/`.zip`/`.tar` 与 `git+`（防符号链接逃逸与解压炸弹）、Zig 全局缓存复用与回写、有界并发拉包、`verify` 与 `prune` |
 | **补丁与离线交付** | 纯 Zig Myers 多 hunk 统一补丁（兼容 `git diff`）、`.zig-cache/rig/forks/` 隔离目录、`rig build` 继承 TTY 自动透传 `--fork=`、`rig vendor` 与无损 `rig vendor --standalone` |
+| **Zig 工具链** | 项目感知编译器解析（`+<spec>` → `RIG_ZIG` → `rig.zon` `.zig_version` → `build.zig.zon` `.minimum_zig_version` → `PATH`）、`rig zig` 原样 `execve`/`spawn` 透传、`rig toolchain list` 与 SHA-256 校验按需下载 |
 | **索引与镜像代理** | 静态 Sparse Index（`.zon` 分片 + `catalog.zon`、磁盘 ETag/304 缓存、`rig search`、`rig index-gen`）、按源与主机鉴权、`rig-proxy`（默认纯缓存只读、HTTPS 白名单/公网 SSRF 与重定向复检、单飞去重、连接与读写超时） |
 | **审计与合规** | 静态 `build.zig` AST 检查（`rig inspect` 接线片段与宿主命令风险提示）、`rig audit`（OSV 1.x JSON、yanked、SPDX `OR`/`AND`/`WITH` 表达式、补丁 SHA-256、`--check-build-zig`）、`rig sbom`（SPDX 2.3 / CycloneDX 1.5） |
 
@@ -167,6 +168,14 @@ rig build                       # 自动透传执行 `zig build --fork=.zig-cach
 rig vendor --standalone         # 可选：打包为独立离线目录，供纯 `zig build --system` 使用
 ```
 
+### 按项目约束自动运行匹配的 Zig 工具链
+
+```bash
+rig toolchain list              # 列出本地缓存与 PATH 中的 Zig 工具链及当前选中项
+rig zig version                 # 运行匹配 rig.zon / build.zig.zon 的 Zig 编译器
+rig zig +0.17.1 test src/app.zig # 临时覆盖版本（本地缺失时按需下载并校验 SHA-256）
+```
+
 ### CI 防漂移校验与供应链审计
 
 ```bash
@@ -190,11 +199,11 @@ rig-proxy --listen 127.0.0.1:8080 \
 
 ## 边界、默认值与已知限制
 
-- **安全默认值**：并发拉包与单 Origin HTTP 连接上限 `8`，HTTP 重试 `3` 次（初始退避 `150ms`），单包下载上限 `256 MiB`，解压上限 `1 GiB` / `100,000` 条目，求解器步数预算 `50,000`（学习子句上限 `512`），`rig-proxy` 默认纯缓存只读且最大并发连接 `64`。详见[默认配置与硬上限](docs/guide.zh_CN.md#81-默认配置与硬上限)。
-- **平台与缓存发现**：面向 Zig `0.17.0+`；自动按 `ZIG_GLOBAL_CACHE_DIR` → `$XDG_CACHE_HOME/zig` → `$HOME/.cache/zig`（POSIX）或 `%LOCALAPPDATA%/zig`（Windows）定位 Zig 全局缓存。
+- **安全默认值**：并发拉包与单 Origin HTTP 连接上限 `8`，HTTP 重试 `3` 次（初始退避 `150ms`），单包下载上限 `256 MiB`，解压上限 `1 GiB` / `100,000` 条目，求解器步数预算 `50,000`（学习子句上限 `512`），`rig-proxy` 默认纯缓存只读且最大并发连接 `64`。详见[默认配置与硬上限](docs/guide.zh_CN.md#91-默认配置与硬上限)。
+- **平台与缓存发现**：面向 Zig `0.17.0+`；按 `ZIG_GLOBAL_CACHE_DIR` → `$XDG_CACHE_HOME/zig` → `$HOME/.cache/zig`（POSIX）或 `%LOCALAPPDATA%/zig`（Windows）定位 Zig 全局缓存，并按 `RIG_TOOLCHAIN_DIR` → `$XDG_CACHE_HOME/rig/toolchains` → `$HOME/.cache/rig/toolchains`（POSIX）或 `%LOCALAPPDATA%/rig/toolchains`（Windows）缓存按需下载的 Zig 工具链。
 - **非目标**：
   - **不替代 `zig build`**：不发明自定义构建 DSL，也不引入 `postinstall` 钩子；拉包、求解与审计全程不执行第三方 `build.zig`。
-  - **不做 Zig 工具链管理器**：编译器安装与切换交给 `zvm`、`zigup` 或 `anyzig`，`rig` 仅通过 `zig version` 校验 `.zig_version` 约束。
+  - **不接管全局 `PATH` 工具链 Shim**：`rig zig` 与 `rig build` 按项目约束按需解析并缓存匹配的 Zig 编译器（`rig toolchain list` 盘点本地工具链），不安装全局 `zig` shim 也不修改 Shell 配置；如需全局切换默认 `zig`，请搭配 `zvm`、`zigup` 或 `anyzig`。
   - **不绑定中心注册表**：直连归档 URL、`git+` 仓库与本地 `.path` 依赖始终为一等支持。
 - **当前限制**：
   - **工作区通配符**：`.workspace.members` 与 `.workspace.exclude` 仅支持精确路径和末尾单层 `/*`（不支持递归 `**`）。
@@ -208,7 +217,7 @@ rig-proxy --listen 127.0.0.1:8080 \
 
 | 文档 | 适用读者 |
 | --- | --- |
-| [使用指南](docs/guide.zh_CN.md)（[English](docs/guide.md)） | Zig 开发者与 CI 维护者：CLI 工作流、`rig.zon` / `rig.lock.zon` / Sparse Index 契约、工作区、补丁与离线交付、`rig-proxy`、审计、默认值与边界速查 |
+| [使用指南](docs/guide.zh_CN.md)（[English](docs/guide.md)） | Zig 开发者与 CI 维护者：CLI 工作流、`rig.zon` / `rig.lock.zon` / Sparse Index 契约、工作区、补丁与离线交付、Zig 工具链、`rig-proxy`、审计、默认值与边界速查 |
 | [内部架构与工程不变量](docs/architecture.zh_CN.md)（[English](docs/architecture.md)） | 维护者与贡献者：模块分层、工程不变量、Zig 0.17 内容哈希、CDCL 求解器、AST 最小 diff 编辑器、安全边界与测试纪律 |
 
 ---

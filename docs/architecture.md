@@ -12,18 +12,19 @@ The codebase enforces a strict split between the **pure core domain layer** (zer
 
 ```mermaid
 flowchart TD
-    Main["main.zig (CLI shell)"] --> Ops["ops.zig (Workflow facade)"]
+    Main["main.zig (CLI shell)"] --> Ops["ops.zig (Workflow facade)"] & Toolchain["toolchain.zig (Toolchain resolver)"]
     ProxyMain["main_proxy.zig (Proxy CLI)"] --> Proxy["proxy.zig (Mirror server)"]
-    Root["root.zig (Library facade)"] --> Ops & Sync["sync.zig (Sync pipeline)"] & Proxy & Auth["auth.zig (Origin auth)"]
+    Root["root.zig (Library facade)"] --> Ops & Sync["sync.zig (Sync pipeline)"] & Proxy & Auth["auth.zig (Origin auth)"] & Toolchain
 
     Ops --> Sync & GitRes["git_resolve.zig"] & LockBuild["lock_builder.zig"] & Archive["archive.zig"]
     Ops --> WS["workspace.zig"] & Index["index.zig"] & Store["store.zig"] & Patch["patch.zig"] & Inspect["inspect.zig"] & Audit["audit.zig"]
 
     Sync --> WS & Index & Store & Patch & Solver["solver.zig"] & Lock["lock.zig"] & Manifest["manifest.zig"] & Auth & LockBuild & GitRes
-    Proxy --> Archive & Fetch["fetch.zig (kite + zio)"] & Hash["hash.zig"] & FsUtil["fs_util.zig"]
+    Toolchain --> Archive & Fetch["fetch.zig (kite + zio)"] & Manifest & Zon["zon.zig"] & Semver["semver.zig"] & FsUtil["fs_util.zig"]
+    Proxy --> Archive & Fetch & Hash["hash.zig"] & FsUtil
 
     LockBuild --> Graph["graph.zig"] & Manifest & Lock & Solver
-    GitRes --> Zon["zon.zig"] & Hash & Semver["semver.zig"] & Manifest & Fetch & Auth
+    GitRes --> Zon & Hash & Semver & Manifest & Fetch & Auth
     WS --> Manifest & Solver & Zon & Hash & Semver
     Index --> Fetch & Solver & Zon & Hash & Semver
     Store --> Archive & Fetch & Patch & Graph & Zon & Hash & FsUtil
@@ -64,6 +65,7 @@ flowchart TD
 | `src/audit.zig` | OSV 1.x JSON parsing (SemVer-sorted multi-range intervals), strict recursive-descent SPDX evaluator (exact `WITH` matching), lockfile auditing, and full-DAG SBOM serialization | Compliance checks and SPDX/CycloneDX output |
 | `src/proxy.zig` | `rig-proxy` HTTP/1.1 server (read/write timeouts), HTTPS-443 enforcement, full reserved IPv4/IPv6 + per-hop redirect SSRF validation, out-of-lock streaming singleflight deduplication, and `archive.verifyArchiveFile` verification | Mirror proxy protocol, caching, and SSRF boundaries |
 | `src/git_resolve.zig` | Git source resolution: translates `.git` (`tag`/`rev`/`branch` or SemVer `.version`) to fetchable URLs, reuses lock/manifest pins, and converges with local `.path` peers (up to 4 hops) | Git VCS version resolution and local-path peer convergence |
+| `src/toolchain.zig` | Project-aware Zig toolchain resolution (`+<spec>` > `RIG_ZIG` > `rig.zon` `.zig_version` with ancestor workspace inheritance > `build.zig.zon` `.minimum_zig_version` > `PATH`), local cache/`PATH` discovery with self-recursion guard, SHA-256 verified `index.json` downloads, `listLocal` inventory, and `execve`/`spawn` passthrough | Zig version selection rules, toolchain cache layout, download verification, or transparent `zig` execution |
 | `src/sync.zig` | Declarative `sync` state machine: validates local `.zig_version`, loads pins, discovers workspaces, solves, projects manifests (including `.zig_version` lower bound → `.minimum_zig_version`), materializes packages, verifies lockfile, and builds forks | Sync orchestration and `--locked`/`--frozen` contracts |
 | `src/ops.zig` | High-level workflow facade (`init`, `add`, `remove`, `update`, `outdated`, `vendor`, `audit`, `patchCommit`, `index-gen`) with rollback on failure and conflict passthrough | Cross-module command orchestration and error recovery |
 | `src/main.zig` / `src/main_proxy.zig` | Thin CLI shells: argument parsing and flag-conflict validation, on-demand `auth.zon` loading, root discovery, exit-code mapping, and terminal output | CLI flags, help text, or exit codes |
@@ -79,11 +81,12 @@ Before modifying any core module, verify that all six invariants still hold:
    - Upstream packages are extracted, `.paths`-filtered, and verified against Zig 0.17 content hashes inside `.zig-cache/rig/stage/` before being atomically renamed into `zig-pkg/<zig_hash>/`.
    - **Never mutate `zig-pkg/<hash>/` in place.** Patches and overrides live exclusively in `.zig-cache/rig/forks/<name>/`, and no Rig-private state is stored under `zig-pkg/`.
    - `Store.pruneWithRoots` aborts with `error.IncompleteDependencyGraph` if any reachable edge is missing (`status == .missing`), preventing accidental deletion when the local graph is incomplete.
-3. **I3 — Strict Acyclic Layering and Pure Core / I/O Separation**: The module graph is a strict DAG. Pure domain modules (`fs_util`, `hash`, `semver`, `zon`, `graph`, `manifest`, `auth`, `lock`, `lock_builder`, `solver`, `workspace`, `patch`, `inspect`, `audit`, `archive`) never import `zio` or `kite`, keeping them deterministically testable in memory. `sync.zig` and `ops.zig` operate solely through `ProjectContext.project_dir` rather than process-global CWD or stdio.
+3. **I3 — Strict Acyclic Layering and Pure Core / I/O Separation**: The module graph is a strict DAG. Pure domain modules (`fs_util`, `hash`, `semver`, `zon`, `graph`, `manifest`, `auth`, `lock`, `lock_builder`, `solver`, `workspace`, `patch`, `inspect`, `audit`, `archive`) never import `zio` or `kite`, keeping them deterministically testable in memory. I/O modules such as `toolchain.zig` isolate pure decision helpers (spec parsing, `index.json` parsing, candidate selection) from network/process execution. `sync.zig` and `ops.zig` operate solely through `ProjectContext.project_dir` rather than process-global CWD or stdio.
 4. **I4 — Zero Third-Party Code Execution and Security Boundaries**:
    - Fetching, resolving, inspecting, and auditing are strictly data and read-only AST operations; third-party `build.zig` files are never executed (zero `postinstall` hooks).
    - `auth.zig` restricts credentials to `https://` / `git+https://` with exact `(host, port)` binding. `fetch.zig` forces `.auth = .none` for `.proxies` requests and strips primary credentials on cross-origin `fallback_urls` via `auth.sameOrigin`, re-resolving per target origin from `auth_store`. `git` subprocesses enforce `validateGitRepoUrl` / `validateGitRef`, `"--"` argument separators, and `-c credential.interactive=never`.
    - `archive.zig` and `patch.zig` reject absolute paths, `..`, and symlink escapes (including post-unwrap full-tree symlink checks: `UnsafeArchiveSymlink` / `SymlinkNotAllowed`) and enforce the `1 GiB` size and `100,000`-entry limits live during streaming extraction.
+   - `toolchain.zig` validates version directory names (`isSafeVersionDirName`), verifies the 64-hex SHA-256 digest of every downloaded compiler archive against `index.json` before extraction (`ToolchainHashMismatch`), extracts safely through `archive.zig` with post-unwrap tree symlink auditing (`verifyTreeSymlinksWithinRoot`), commits atomically into `<toolchain_dir>/<version>/`, and skips any `zig` on `PATH` whose real path matches `rig` itself to prevent recursive `exec` loops.
    - `proxy.zig` defaults to `.disabled` (cache-only). When upstream fetching is enabled, it requires `https://` on default port `443` with no userinfo, blocks all reserved IPv4/IPv6 ranges and non-canonical numeric IP encodings, re-validates every HTTP redirect hop, and verifies the downloaded archive via `archive.verifyArchiveFile` before committing to cache. Singleflight locks cover fetch-and-commit only; response streaming runs outside the lock so slow clients cannot stall concurrent requests.
 5. **I5 — Deterministic Output and Bounded Concurrency**:
    - `rig.lock.zon`, formatted `rig.zon` (`formatZon`), SBOMs, and conflict reports are emitted in stable lexicographic key order (except `.proxies` in `rig.zon`, which preserves explicit fallback order).
@@ -128,6 +131,16 @@ The solver runs as a single-threaded, pure in-memory state machine:
 - **Sparse Index disk cache**: `fetchPackageShardCached` stores verified shards and `.etag` files under `.zig-cache/rig/index/<registry>/<shard>`, revalidates with `If-None-Match` / `304 Not Modified` online, and reads purely from disk in `--offline` mode (returning `error.OfflineIndexMiss` on cache miss). `file://` registries read directly from disk and work offline.
 - **Reference-counted singleflight (`rig-proxy`)**: On cache miss, `inflight_mu` hands out a reference-counted `*InflightEntry` keyed by `zig_hash`. Concurrent misses coalesce into a single upstream download, `archive.verifyArchiveFile` check, and atomic rename; the entry is evicted and freed once the last waiter exits (`refs == 0`), preventing unbounded memory growth in long-running proxy processes.
 
+### Project-Aware Toolchain Resolution and Execution (`src/toolchain.zig`)
+
+- **Requirement priority (`resolveRequirementInfo`)**: Resolves the active Zig version requirement in strict order: CLI `+<spec>` override (on `rig zig`) → `RIG_ZIG` → `rig.zon` `.zig_version` (walking ancestor workspace `rig.zon` when `.{ .workspace = true }`) → `build.zig.zon` `.minimum_zig_version` (interpreted as `>=<ver>`) → `.any`.
+- **Zero-network local discovery (`resolveLocal` / `listLocal` / `detectTargetZigVersion`)**:
+  - `.any` fast-paths to the first non-self `zig` on `PATH` without spawning `zig version`, falling back to the highest cached version under `RIG_TOOLCHAIN_DIR` → `$XDG_CACHE_HOME/rig/toolchains` → `$HOME/.cache/rig/toolchains` (Windows: `%LOCALAPPDATA%/rig/toolchains`).
+  - Exact single-version specs (`=X.Y.Z`) check cache directory names first to avoid spawning `zig version` on `PATH`.
+  - Range specs pick the highest strict SemVer match (stable unless a prerelease is requested), falling back to `matchesIncludingPrerelease` so local dev builds still work offline while strict upper bounds (`< X.Y.0`) still reject `X.Y.0-dev.*`.
+  - `detectTargetZigVersion` (used by `sync`, `add`, `remove`, `update`, `outdated`) never touches the network; if no local Zig satisfies the project requirement, it falls back to any local Zig so incompatibilities surface honestly as `IncompatibleZigVersion` rather than being masked by `builtin.zig_version`.
+- **Verified on-demand install and transparent `exec` (`downloadAndInstall` / `execZig`)**: Fetches `RIG_ZIG_INDEX_URL` (default `https://ziglang.org/download/index.json`, `16 MiB` cap), maps host `(arch, os)` to the official target key, selects the highest matching release (never pulling `master` implicitly), streams the archive (`256 MiB` cap) into `.stage-<nonce>-<seq>/`, checks its SHA-256 against the index, extracts and audits symlinks via `archive.zig`, unwraps up to `4` single-directory layers to locate `zig[.exe]`, and atomically renames into `<toolchain_dir>/<version>/` (tolerating concurrent install races). `execZig` tears down any `zio` HTTP session beforehand and uses `std.process.replace` (`execve`) on POSIX or inherited-stdio `spawn` on Windows; `rig zig` preserves the caller's CWD and forwards all arguments verbatim, whereas `rig build` runs at project root with automatic `--fork=` flags.
+
 ---
 
 ## 4. Architecture Decisions (ADR Summary)
@@ -136,6 +149,7 @@ The solver runs as a single-threaded, pure in-memory state machine:
 - **Reuse Zig's `zig-pkg/`, `--fork`, and `--system` primitives**: Aligning directly with Zig 0.17 `Maker.zig` / `Maker/Fetch.zig` eliminates duplicate disk storage. If upstream Zig adds native workspace or persistent override primitives in the future, Rig can thin its projection layer while keeping `rig.zon` intent and higher-level workflows (solving, sparse indexes, auditing, upgrades) intact.
 - **PubGrub + lock-pinned newest-compatible (with optional `--mvs`)**: PubGrub produces actionable conflict explanations across Zig version matrices. Initial resolution picks the newest compatible version (matching Cargo, uv, and Git SemVer tag resolution), everyday `rig sync` pins to `rig.lock.zon` to avoid surprise bumps, upgrades are explicit via `rig update` / `rig sync --upgrade`, and `--mvs` remains available for teams preferring Minimal Version Selection.
 - **Static AST inspection instead of a build sandbox**: `rig inspect` and `rig audit --check-build-zig` surface host-command risks and wiring snippets at zero execution cost without taking over `zig build` execution.
+- **Project-aware on-demand toolchain resolution over global `PATH` shims**: `rig zig` and `rig build` reuse the version constraints already declared in `rig.zon` / `build.zig.zon` and cache verified official archives per version without installing global `zig` shims or mutating user shell profiles.
 
 ---
 
@@ -155,7 +169,7 @@ Keep these deliberate boundaries in mind during reviews and feature work:
 ### Test Layers
 
 1. **Pure-core and CLI unit tests** (`fs_util`, `hash`, `semver`, `zon`, `graph`, `manifest`, `auth`, `lock`, `lock_builder`, `solver`, `workspace`, `patch`, `archive`, `inspect`, `audit`, `main`, `main_proxy`): zero network, zero `zio`; fast deterministic coverage of security guards, CDCL backjumping, comment-preserving AST edits, Myers diff roundtrips, archive limits, and CLI flag parsing.
-2. **In-memory transport tests** (`fetch`, `index`, `proxy`, `git_resolve`): inject `kite.testing.MockTransport` via `Fetcher.initWithTransport` to verify proxy fallback, token stripping, ETag/304 caching, Git resolution, and SSRF/singleflight rules.
+2. **In-memory transport tests** (`fetch`, `index`, `proxy`, `git_resolve`, `toolchain`): inject `kite.testing.MockTransport` via `Fetcher.initWithTransport` to verify proxy fallback, token stripping, ETag/304 caching, Git resolution, SSRF/singleflight rules, and SHA-256 verified toolchain installation.
 3. **Local end-to-end integration and upstream parity tests** (`hash`, `store`, `sync`, `ops`): verify byte-for-byte directory hash parity with local `zig fetch`, and confirm `rig vendor` / `rig sync` outputs build offline via `zig build --system`. All tests run with `std.testing.allocator` to enforce zero memory leaks.
 
 ### Pre-Commit / Pre-Release Verification

@@ -2,7 +2,7 @@
 
 [English](guide.md) | [简体中文](guide.zh_CN.md) · [返回 README](../README.zh_CN.md)
 
-本指南面向使用 `rig` 与 `rig-proxy` 的 Zig 应用/库开发者及 CI 维护者，涵盖构建运行、零配置与声明式工作流、`rig.zon` / `rig.lock.zon` / Sparse Index 契约、Monorepo 工作区、补丁与离线交付、安全审计，以及默认配置与易错边界速查。
+本指南面向使用 `rig` 与 `rig-proxy` 的 Zig 应用/库开发者及 CI 维护者，涵盖构建运行、零配置与声明式工作流、`rig.zon` / `rig.lock.zon` / Sparse Index 契约、Monorepo 工作区、补丁与离线交付、项目感知的 Zig 工具链解析、安全审计，以及默认配置与易错边界速查。
 
 > 适用版本：Zig `0.17.0+` · `zio v0.20.1` · `dacheng-zig/kite v0.3.0`
 
@@ -53,7 +53,7 @@ rig --cwd path/to/project sync --frozen --offline
 | `build.zig.zon` | 是 | 由 `rig sync` 最小 diff 投影更新 | **100% 标准 Zig 清单**，供 `zig build` 与 `zig fetch` 直接消费。构建字段与求解后的 `.dependencies` 由 `rig.zon` 单向同步；身份字段（`.name`、`.fingerprint`）仅做严格一致性校验，绝不静默覆盖。 |
 | `rig.lock.zon` | 是 | 由 `rig sync` 自动生成 | **确定性完整 DAG 锁文件**：按字典序稳定记录根包、工作区成员与全部传递依赖的精确 `zig_hash`、版本、`fingerprint`、`minimum_zig_version`、来源、`license`、`dev`、`yanked` 与补丁 SHA-256。 |
 
-> **零配置渐进采用**：无需先创建 `rig.zon`，`tree`、`why`、`outdated`、`update`、`vendor`、`prune`、`verify`、`patch`、`patch-commit`、`build`、`inspect`、`index-gen` 以及直连 URL / Git / Path 的 `add` / `remove` 均可直接用于标准 `build.zig.zon` 项目。
+> **零配置渐进采用**：无需先创建 `rig.zon`，`tree`、`why`、`outdated`、`update`、`vendor`、`prune`、`verify`、`patch`、`patch-commit`、`build`、`zig`、`toolchain list`、`inspect`、`index-gen` 以及直连 URL / Git / Path 的 `add` / `remove` 均可直接用于标准 `build.zig.zon` 项目。
 
 ---
 
@@ -237,7 +237,7 @@ my-project/
 1. **常规团队开发**：在 `.gitignore` 中忽略 `zig-pkg/`。执行 `rig sync` 将依赖物化到 Zig 全局缓存与 `zig-pkg/`，随后标准 `zig build` 即可直接命中缓存。
 2. **纯原版离线 / 发行版打包**：执行 `rig vendor [--out zig-pkg] [--include-lazy] [--offline]`，离线环境直接运行 `zig build --system zig-pkg`，无需安装 `rig`。
 3. **含补丁或覆盖的项目交付**：
-   - **开发与 CI**：用 `rig patch <pkg>` 检出到 `.zig-cache/rig/forks/<pkg>` 修改源码，再运行 `rig patch-commit <pkg>` 生成 `patches/<pkg>.patch` 并写入 `rig.zon`。构建时使用 `rig build [zig-build-args...]`，以继承 TTY 自动透传 `--fork=.zig-cache/rig/forks/<pkg>`。
+   - **开发与 CI**：用 `rig patch <pkg>` 检出到 `.zig-cache/rig/forks/<pkg>` 修改源码，再运行 `rig patch-commit <pkg>` 生成 `patches/<pkg>.patch` 并写入 `rig.zon`。构建时使用 `rig build [zig-build-args...]`，自动解析项目匹配的 Zig 工具链，并以继承 TTY 自动透传 `--fork=.zig-cache/rig/forks/<pkg>`。
    - **彻底脱离 `rig` 的独立离线目录**：运行 `rig vendor --standalone [--out zig-pkg-standalone]`，将原版依赖与重算哈希后的 fork 一并复制到输出目录，并无损生成 `<out_dir>/build.zig.zon.standalone`（不修改工作区活体 `build.zig.zon`），供纯 `zig build --system <out_dir>` 使用。
 
 ---
@@ -329,9 +329,40 @@ rig-proxy \
 
 ---
 
-## 8. 速查：默认值、环境变量、退出码与注意事项
+## 8. 项目感知的 Zig 工具链解析
 
-### 8.1 默认配置与硬上限
+`rig` 能够根据项目声明自动解析并执行匹配的 Zig 编译器，无需接管全局 `zig` shim 或改动 Shell 环境配置：
+
+```bash
+rig toolchain list              # 列出本地缓存与 PATH 中的 Zig 工具链，并用 * 标出当前选中项
+rig zig version                 # 使用匹配项目的 Zig 编译器原样执行子命令
+rig zig test src/main.zig       # 保留调用者当前工作目录，原样转发全部参数（含 --help）
+rig zig +0.17.1 build           # 临时覆盖指定精确版本（本地缺失时按需下载并校验）
+rig zig +master version         # 按官方 index.json 解析并运行当前 master 构建
+rig build                       # 在项目根运行解析出的 Zig `build`，并自动注入 `--fork=`
+```
+
+### 8.1 版本需求解析优先级
+
+`rig zig`、`rig build`、`rig toolchain list` 以及 `sync` / `add` / `remove` / `update` / `outdated` 的本地 Zig 检测按以下严格顺序确定版本约束：
+
+1. **命令行覆盖**：`rig zig` 首个以 `+` 开头的参数（如 `+0.17.1`、`+~0.17.0`、`+master`）
+2. **`RIG_ZIG` 环境变量**：例如 `RIG_ZIG=0.17.1` 或 `RIG_ZIG=">=0.17.0 <0.18.0"`
+3. **`rig.zon` 的 `.zig_version`**：SemVer 范围或 `.{ .workspace = true }`（向上遍历祖先工作区 `rig.zon` 继承 `.workspace.zig_version`）
+4. **`build.zig.zon` 的 `.minimum_zig_version`**：解释为 `>=<version>`
+5. **默认（`.any`）**：优先选用 `PATH` 中首个非 `rig` 自身的 `zig`，否则回退到 `rig` 工具链缓存中的最高版本
+
+### 8.2 本地发现与按需校验下载
+
+- **零网络本地匹配**：`rig toolchain list` 及 `sync` / `add` / `remove` / `update` / `outdated` 全程不发起网络请求。本地发现同时扫描 `rig` 工具链缓存（`RIG_TOOLCHAIN_DIR` → `$XDG_CACHE_HOME/rig/toolchains` → `$HOME/.cache/rig/toolchains`，Windows 为 `%LOCALAPPDATA%/rig/toolchains`）与系统 `PATH`（自动跳过指向 `rig` 自身的符号链接或二进制，防止递归调用死循环）。
+- **稳定版优先**：范围约束优先选择最高的严格 SemVer 稳定版本，仅当本地无稳定版匹配时才回退到兼容的本地 dev/prerelease 版本（严格上界如 `<0.18.0` 仍会拒绝 `0.18.0-dev.*`）。远端下载绝不隐式拉取 `master`，除非显式指定 `master` 或 prerelease 约束。
+- **验签落盘与零开销执行**：当 `rig zig` 或 `rig build` 在本地未找到匹配版本（或请求 `master`）时，拉取 `RIG_ZIG_INDEX_URL`（默认 `https://ziglang.org/download/index.json`），下载对应平台压缩包（上限 `256 MiB`），核对索引中的 SHA-256 摘要，经安全解压与符号链接边界复检后原子落盘至 `<toolchain_dir>/<version>/`。执行阶段在 POSIX 上通过 `execve`（`std.process.replace`）直接替换进程，在 Windows 上以继承 stdio/TTY 的方式派生子进程。
+
+---
+
+## 9. 速查：默认值、环境变量、退出码与注意事项
+
+### 9.1 默认配置与硬上限
 
 | 配置项 / 边界 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -339,9 +370,9 @@ rig-proxy \
 | `Store.VendorOptions.max_concurrency` | `8` | 并发拉包协程上限（`zio.Semaphore`） |
 | `Fetcher` `Pool.max_conns_per_origin` | `8` | 单 Origin 最大并发 HTTP 连接数 |
 | `Fetcher` `RetryTransport` | `3` 次 / `150ms` | 瞬态错误重试次数与初始退避 |
-| 单包下载体积上限（`FetchOptions.max_bytes`） | `256 MiB` | 流式下载超限即中止并清理临时文件（`error.DownloadTooLarge`） |
+| 单包/工具链下载体积上限（`FetchOptions.max_bytes`） | `256 MiB` | 流式下载超限即中止并清理临时文件（`error.DownloadTooLarge`） |
 | 解压体积与条目上限（`max_unpacked_package_bytes`） | `1 GiB` / `100,000` | 流式解压阶段实时熔断并拦截符号链接逃逸（`PackageTooLarge` / `UnsafeArchiveSymlink`） |
-| 单文件读取上限（`build.zig.zon` / `rig.lock.zon` / `rig.zon` / 补丁 / 索引分片） | `10 MiB` / `10 MiB` / `4 MiB` / `4 MiB` / `4 MiB` | 防止恶意超大文件耗尽内存 |
+| 单文件读取上限（`build.zig.zon` / `rig.lock.zon` / `rig.zon` / 补丁 / 索引分片 / 工具链 `index.json`） | `10 MiB` / `10 MiB` / `4 MiB` / `4 MiB` / `4 MiB` / `16 MiB` | 防止恶意超大文件耗尽内存 |
 | 求解器步数上限 / 学习子句上限 / 冲突轨迹条数 | `50,000` / `512` / `16` | 保证病态依赖图下有界终止 |
 | `rig why` 返回路径上限 | `64` | 防止稠密菱形图路径组合爆炸 |
 | Myers diff 搜索上限 / 上下文行数 / 偏移容错 | `D <= 2048` / `3` 行 / `±30` 行 | 超出 `D = 2048` 退化为整文件替换块 |
@@ -349,22 +380,26 @@ rig-proxy \
 | `rig-proxy` 连接读 / 写超时 | `15s` / `30s` | 单连接套接字读写超时 |
 | `rig-proxy` 请求行 / 请求头上限 | `4096` 字节 / `128` 个 | 超出上限拒绝请求（头数超限返回 `431`） |
 
-### 8.2 环境变量与本地缓存路径
+### 9.2 环境变量与本地缓存路径
 
 | 环境变量 / 路径 | 作用与优先级 |
 | --- | --- |
 | `ZIG_GLOBAL_CACHE_DIR` → `$XDG_CACHE_HOME/zig` → `$HOME/.cache/zig`（Windows `%LOCALAPPDATA%/zig`） | Zig 全局缓存发现顺序；命中与回写路径为 `<cache>/p/<zig_hash>.tar.gz`（仅 `.tar.gz` 回写）。 |
+| `RIG_ZIG` | 覆盖当前项目的 Zig 版本约束（精确版本、SemVer 范围或 `master`），作用于 `rig zig`、`rig build`、`rig toolchain list` 与本地版本检测；优先级低于 `rig zig +<spec>`。 |
+| `RIG_TOOLCHAIN_DIR` → `$XDG_CACHE_HOME/rig/toolchains` → `$HOME/.cache/rig/toolchains`（Windows `%LOCALAPPDATA%/rig/toolchains`） | 按需下载并经 SHA-256 校验的 Zig 工具链缓存目录（布局为 `<dir>/<version>/zig[.exe]`）。 |
+| `RIG_ZIG_INDEX_URL` | 覆盖按需下载工具链时读取的官方版本索引地址（默认 `https://ziglang.org/download/index.json`）。 |
 | `RIG_AUTH_FILE` → `$XDG_CONFIG_HOME/rig/auth.zon` → `$HOME/.config/rig/auth.zon`（Windows `%APPDATA%/rig/auth.zon`） | 用户级源隔离凭据文件，按精确 `(host, port)` 解析 `token` 或 `env` 指向的 Bearer Token。 |
 | `RIG_REGISTRY_<UPPER_NAME>_TOKEN` → `RIG_REGISTRY_TOKEN` | `rig.zon` 配置 `.auth = .env_token` 时的 Token 查找顺序（registry 名非字母数字字符转为 `_` 并大写）；也可用 `.auth = .{ .env = "MY_VAR" }` 自定义变量；未命中时回退至 `auth.zon`。 |
 | `GITHUB_TOKEN` / `CODEBERG_TOKEN` / `GITLAB_TOKEN` | 访问对应托管平台 API 或私有归档时的内置兜底 Bearer Token（优先级低于 `auth.zon` 显式主机规则）。 |
 | `http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` | 由 `kite.Client.initDefaultProxies` 自动读取，支持 HTTP / HTTPS / SOCKS5(h) 代理与 `NO_PROXY` 绕过。 |
 | `.zig-cache/rig/{forks,index,stage}/` | `rig` 私有派生状态目录（位于 `.zig-cache/` 内，不污染 `zig-pkg/`）。 |
 
-### 8.3 退出码与常见注意事项
+### 9.3 退出码与常见注意事项
 
 | 项目 | 契约与注意点 |
 | --- | --- |
-| **CLI 退出码** | `0` 成功；`1` 运行时、校验、求解或审计失败；`2` 命令或参数语法错误（`UnknownCommand`、`MissingArgument`、`InvalidArgument`、`InvalidSpec`、`InvalidFormat`）。`rig build` 透传 `zig build` 的实际退出码。 |
+| **CLI 退出码** | `0` 成功；`1` 运行时、校验、求解或审计失败；`2` 命令或参数语法错误（`UnknownCommand`、`MissingArgument`、`InvalidArgument`、`InvalidSpec`、`InvalidFormat`、`InvalidZigVersionSpec`）。`rig build` 与 `rig zig` 透传 `zig` 的实际退出码。 |
+| **`rig zig` 与 `rig build` 的区别** | `rig zig` 保留调用者的当前工作目录（除非传入 `-C` / `--cwd`）并原样转发全部参数（含 `--help`），支持首个 `+<spec>` 版本覆盖；`rig build` 始终在自动发现的项目根目录执行，并自动为活跃补丁/覆盖注入 `--fork=`。 |
 | **`--locked` 与 `--frozen`** | 当前二者等价，均执行严格只读锁校验（要求 `rig.lock.zon` 存在且无清单、工作区成员、锁文件或补丁摘要漂移）；零网络构建请组合 `--frozen --offline`。 |
 | **`rig sync --upgrade [pkg]`** | 传入包名时仅解除该包的锁固定并按当前策略（默认最新兼容，或显式 `--mvs`）重解；不传包名则解除全部锁固定重解；与 `--locked` / `--frozen` 互斥。 |
 | **`rig remove <name>`** | 清理 `build.zig.zon`、`rig.zon` 的 `.dependencies` / `.dev_dependencies` / `.patches` 及对应 fork 目录并刷新锁文件，但**不会删除 `.overrides` 中的同名条目**，如需移除请手动编辑 `rig.zon`。 |
