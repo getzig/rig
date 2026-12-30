@@ -1,7 +1,7 @@
 // Managed by rig (edit rig.zon and run 'rig sync')
 .{
     .name = .rig,
-    .version = "0.1.0",
+    .version = "0.2.0",
     .fingerprint = 0xcfdd413952494701,
     .minimum_zig_version = "0.17.0",
     .paths = .{
